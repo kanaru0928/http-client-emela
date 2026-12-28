@@ -1,0 +1,13 @@
+[pome]
+name = "github.com/kanaru0928/http-client-emela/examples/consumer"
+version = "0.1.0"
+emela = "0.29.2"
+
+[dependencies]
+"github.com/kanaru0928/http-client-emela" = "v0.1.0"
+
+[replace]
+"github.com/kanaru0928/http-client-emela" = { path = "../.." }
+
+[external]
+allow = ["github.com/kanaru0928/http-client-emela"]
