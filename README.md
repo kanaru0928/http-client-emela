@@ -41,4 +41,4 @@ fn download(url: String) {
 ## テスト
 
 `Client.TestHttp` に差し替えると、ネットワークに接続せずに送信内容を確認し、任意のレスポンスや通信エラーを再現できます。
-[テスト手順](test/readme.md) に沿って `node test/run.mjs` を実行すると、ローカルの HTTP/1.1 サーバーとの送受信と [別の Pome からの利用例](examples/consumer/src/main.emel) も検証できます。
+[テスト手順](test/README.md) に沿って `node test/run.mjs` を実行すると、ローカルの HTTP/1.1 サーバーとの送受信と [別の Pome からの利用例](examples/consumer/src/main.emel) も検証できます。
