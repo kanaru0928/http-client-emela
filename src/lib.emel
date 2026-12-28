@@ -1,0 +1,40 @@
+import Std.Bytes.{Bytes}
+import Std.Http.Request.{Method}
+import Std.State.{State}
+
+pub type Request(method: Method, url: String, headers: List[(String, String)], body: Bytes)
+  derive Eq, Show
+
+pub type Response(status: Int, headers: List[(String, String)], body: Bytes)
+  derive Eq, Show
+
+pub error InvalidRequest(message: String) derive Show
+pub error ConnectionFailed(message: String) derive Show
+pub error BodyTooLarge(limit: Int) derive Show
+
+pub effect Http {
+  suspend fn send(request: Request) -> Response
+    fails InvalidRequest | ConnectionFailed | BodyTooLarge
+}
+
+## ヘッダー名の大文字と小文字を区別せず、値を出現順に返します。
+pub fn header_values(response: Response, name: String) -> List[String] {
+  key = name.to_ascii_lowercase()
+  response.headers.filter(|(n, _)| n.to_ascii_lowercase() == key).map(|(_, value)| value)
+}
+
+## respond の第 2 引数は今回の送信を含まない送信済み件数です。
+pub type TestServer(
+  respond: fn(Request, Int) -> Response fails InvalidRequest | ConnectionFailed | BodyTooLarge,
+  sent: List[Request],
+)
+
+pub handler TestHttp: Http {
+  suspend fn send(request, resume) {
+    state <- State[TestServer]
+    server = state.get()
+    state.set(TestServer(sent: server.sent.append([request]), ..server))
+    respond = server.respond
+    resume(respond(request, server.sent.length()))
+  }
+}

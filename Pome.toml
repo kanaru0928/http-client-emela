@@ -1,0 +1,5 @@
+[pome]
+name = "github.com/kanaru0928/http-client-emela"
+version = "0.1.0"
+emela = "0.29.2"
+module = "Client"
