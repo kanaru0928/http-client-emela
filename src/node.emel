@@ -1,0 +1,87 @@
+import Lib.{Http, Response, InvalidRequest, ConnectionFailed, BodyTooLarge}
+import Std.Array.{Array}
+import Std.Bytes.{Bytes}
+import Std.Http.Request.{Method, Get, Head, Post, Put, Patch, Delete, Options}
+
+@external
+type Outcome
+
+@external(js, "./node.mjs", "send")
+suspend fn send_request(
+  method: String,
+  url: String,
+  headers: Array[Array[String]],
+  body: Bytes,
+  max_response: Int,
+) -> Outcome
+
+@external(js, "./node.mjs", "kind")
+fn kind(result: Outcome) -> String
+
+@external(js, "./node.mjs", "message")
+fn message(result: Outcome) -> String
+
+@external(js, "./node.mjs", "status")
+fn status(result: Outcome) -> Int
+
+@external(js, "./node.mjs", "body")
+fn body(result: Outcome) -> Bytes
+
+@external(js, "./node.mjs", "headerCount")
+fn header_count(result: Outcome) -> Int
+
+@external(js, "./node.mjs", "headerName")
+fn header_name(result: Outcome, index: Int) -> String
+
+@external(js, "./node.mjs", "headerValue")
+fn header_value(result: Outcome, index: Int) -> String
+
+fn method_name(method: Method) -> String {
+  method match {
+    Get     -> "GET"
+    Head    -> "HEAD"
+    Post    -> "POST"
+    Put     -> "PUT"
+    Patch   -> "PATCH"
+    Delete  -> "DELETE"
+    Options -> "OPTIONS"
+  }
+}
+
+pub handler SystemHttp(max_request: Int, max_response: Int): Http {
+  init(max_request: Int, max_response: Int) {
+    Self(max_request:, max_response:)
+  }
+
+  suspend fn send(request, resume) {
+    if self.max_request < 0 || self.max_response < 0 {
+      fail InvalidRequest(message: "Body limits must be non-negative")
+    }
+    method = method_name(request.method)
+    if (method == "GET" || method == "HEAD") && !Bytes.is_empty(request.body) {
+      fail InvalidRequest(message: "#{method} cannot have a body")
+    }
+    if Bytes.size(request.body) > self.max_request {
+      fail BodyTooLarge(limit: self.max_request)
+    }
+    headers = request.headers.map(|(name, value)| Array.from_list([name, value]))
+    result = send_request(
+      method,
+      request.url,
+      Array.from_list(headers),
+      request.body,
+      self.max_response,
+    )
+    kind(result) match {
+      "invalid"  -> fail InvalidRequest(message: message(result))
+      "overflow" -> fail BodyTooLarge(limit: self.max_response)
+      "response" -> {
+        pairs = List.range(0, header_count(result)).map(|i| {
+          (header_name(result, i), header_value(result, i))
+        })
+        resume(Response(status: status(result), headers: pairs, body: body(result)))
+      }
+      _          -> fail ConnectionFailed(message: message(result))
+    }
+  }
+}

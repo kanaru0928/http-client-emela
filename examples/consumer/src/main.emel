@@ -1,0 +1,25 @@
+import Client.{Http, Request}
+import Client.Node.{SystemHttp}
+import Std.Bytes
+import Std.Env.{Env, SystemEnv}
+import Std.Http
+import Std.Http.Request.{Post}
+
+error MissingTestOrigin derive Show
+
+fn main() {
+  base = with SystemEnv {
+    env <- Env
+    env.get("TEST_ORIGIN").or_fail(MissingTestOrigin)
+  }
+  with Http.SystemHttp {
+    assert Http.get("#{base}/text").body == "hello"
+  }
+  with SystemHttp(max_request: 256, max_response: 256) {
+    client <- Http
+    body = Bytes.from_list(List.range(0, 256)).or(Bytes.empty())
+    res = client.send(Request(method: Post, url: "#{base}/upload/all", headers: [], body:))
+    assert res.status == 200
+    assert res.body == body
+  }
+}

@@ -1,0 +1,70 @@
+import Lib.{Request, Response, ConnectionFailed, TestHttp, TestServer}
+import Support
+import Std.Bytes
+import Std.Http.Request.{Post}
+import Std.State.{State}
+
+const URL: String = "https://example.invalid/upload"
+
+@test
+fn records_binary_request_and_returns_configured_response() {
+  reply = Response(status: 422, headers: [("X-Reason", "bad")], body: Bytes.hex("ff00"))
+  server = TestServer(respond: |_, _| reply, sent: [])
+  (res, after) = State.run(server, || with TestHttp { Support.upload(URL, Support.png()) })
+  assert after.sent
+    == [
+      Request(
+        method: Post,
+        url: URL,
+        headers: [("Content-Type", "image/png")],
+        body: Support.png(),
+      ),
+    ]
+  assert res.status == 422
+  assert res.headers == reply.headers
+  assert res.body == reply.body
+}
+
+@test
+fn records_request_even_when_send_fails() {
+  server = TestServer(respond: |_, _| fail ConnectionFailed(message: "offline"), sent: [])
+  (reason, after) = State.run(
+    server,
+    || with TestHttp {
+      {
+        _ = Support.upload(URL, Bytes.empty())
+        "unexpected success"
+      } escape { ConnectionFailed(message:) -> message }
+    },
+  )
+  assert reason == "offline"
+  assert after.sent.map(|req| req.body) == [Bytes.empty()]
+}
+
+@test
+fn header_lookup_preserves_separate_cookies() {
+  res = Response(
+    status: 200,
+    headers: [("Set-Cookie", "a=1"), ("Other", "ignored"), ("set-cookie", "b=2")],
+    body: Bytes.empty(),
+  )
+  assert Lib.header_values(res, "SET-Cookie") == ["a=1", "b=2"]
+}
+
+@test
+fn responder_receives_previous_send_count_in_order() {
+  server = TestServer(
+    respond: |req, n| Response(status: 200 + n, headers: [], body: req.body),
+    sent: [],
+  )
+  (_, after) = State.run(
+    server,
+    || with TestHttp {
+      assert Support.upload(URL, Bytes.empty()).status == 200
+      second = Support.upload(URL, Support.png())
+      assert second.status == 201
+      assert second.body == Support.png()
+    },
+  )
+  assert after.sent.map(|req| req.body) == [Bytes.empty(), Support.png()]
+}
