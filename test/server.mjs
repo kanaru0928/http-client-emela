@@ -38,12 +38,20 @@ function streamProbe() {
 }
 
 export function fixtureServer() {
-  let forbidden = 0;
+  const forbidden = new Map();
   const pending = streamProbe();
   const overflow = streamProbe();
 
   return createServer(async (req, res) => {
     const path = req.url;
+    if (path.startsWith("/forbidden/")) {
+      forbidden.set(path, (forbidden.get(path) ?? 0) + 1);
+      return reply(res, 400);
+    }
+    if (path.startsWith("/forbidden-count/")) {
+      const count = forbidden.get(path.replace("/forbidden-count/", "/forbidden/")) ?? 0;
+      return reply(res, 200, Buffer.from(String(count)));
+    }
     if (uploads.has(path)) {
       const expected = uploads.get(path);
       const chunks = [];
@@ -77,10 +85,6 @@ export function fixtureServer() {
       case "/status/404":
       case "/status/503":
         return reply(res, Number(path.slice(8)), all, { "Set-Cookie": ["a=1", "b=2"] });
-      case "/forbidden":
-        forbidden++;
-        return reply(res, 400);
-      case "/forbidden-count": return reply(res, 200, Buffer.from(String(forbidden)));
       case "/truncated":
         res.writeHead(200, { "Content-Length": all.length });
         return res.write(all.subarray(0, 128), () => res.destroy());

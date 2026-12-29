@@ -79,23 +79,29 @@ fn redirects_and_errors_return_status_headers_and_binary_body() {
   }
 }
 
+fn assert_not_sent(name: String) {
+  with SystemHttp(max_request: 0, max_response: 32) {
+    assert get("/forbidden-count/#{name}").body == Bytes.encode_utf8("0")
+  }
+}
+
 @test
 fn rejects_invalid_requests_before_sending() {
   with SystemHttp(max_request: 255, max_response: 256) {
     List.each([Get, Head], |method| {
       rejected = {
-        _ = request(method, "/forbidden", Bytes.hex("ff"))
+        _ = request(method, "/forbidden/body", Bytes.hex("ff"))
         False
       } escape { InvalidRequest(message: _) -> True }
       assert rejected
     })
     limited = {
-      _ = request(Post, "/forbidden", all_bytes())
+      _ = request(Post, "/forbidden/body", all_bytes())
       False
     } escape { BodyTooLarge(limit:) -> limit == 255 }
     assert limited
-    assert get("/forbidden-count").body == Bytes.encode_utf8("0")
   }
+  assert_not_sent("body")
 }
 
 fn expect_too_large(path: String, max: Int) {
@@ -164,7 +170,7 @@ fn invalid_urls_and_headers_are_request_errors() {
       _ = client.send(
         Request(
           method: Get,
-          url: "#{Support.origin()}/forbidden",
+          url: "#{Support.origin()}/forbidden/headers",
           headers: [("bad name", "value")],
           body: Bytes.empty(),
         ),
@@ -173,6 +179,7 @@ fn invalid_urls_and_headers_are_request_errors() {
     } escape { InvalidRequest(message: _) -> True }
     assert rejected
   }
+  assert_not_sent("headers")
 }
 
 @test
@@ -180,10 +187,11 @@ fn negative_limits_are_request_errors() {
   List.each([(-1, 0), (0, -1)], |(max_request, max_response)| {
     with SystemHttp(max_request:, max_response:) {
       rejected = {
-        _ = get("/forbidden")
+        _ = get("/forbidden/limits")
         False
       } escape { InvalidRequest(message: _) -> True }
       assert rejected
     }
   })
+  assert_not_sent("limits")
 }
