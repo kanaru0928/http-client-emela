@@ -28,7 +28,9 @@ fn download(url: String) {
   `Client.header_values(response, name)` はヘッダー名の大文字と小文字を区別しません。
   Node.js の `fetch` は `Set-Cookie` を個別に保持し、それ以外の同名ヘッダーは結合します。
 - 送受信の上限はバイト単位で指定します。
-  gzip 圧縮されたレスポンスには展開後のバイト数で上限を適用します。
+  Node.js の `fetch` は gzip 圧縮された本文を自動で展開します。
+  受信上限は展開後のバイト数に適用します。
+  `Content-Encoding` と `Content-Length` は圧縮時の値のままですが、本文を再度展開する必要はありません。
   本文全体をメモリ上で扱います。
   ストリーミング API と multipart は未対応です。
 
